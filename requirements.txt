@@ -1,0 +1,7 @@
+pyspark
+duckdb
+pymongo
+python-dotenv
+pandas
+streamlit
+plotly
