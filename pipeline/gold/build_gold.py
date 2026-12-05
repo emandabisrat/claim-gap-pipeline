@@ -39,7 +39,7 @@ df = (df.withColumn("rule_id", F.concat(F.col("claim_type"), F.lit("_v1")))
                                  .when(F.col("ratio") > 1, "medium").otherwise("ok")))
 
 d = dim.select("code", "product_name", "countries_tags", "categories_tags", "nova_group", "nutriscore_grade",
-               F.expr("lower(trim(get(split(brands, ','), 0)))").alias("brand"))
+                              F.expr("nullif(lower(trim(get(split(brands, ','), 0))), '')").alias("brand"))
 gap = df.select("code", "claim_type", "rule_id", "metric_value", "threshold", "ratio",
                 "gap_flag", "gap_score", "severity").join(d, "code", "left")
 gap.write.mode("overwrite").parquet(f"{OUT}/fact_claim_gap")
