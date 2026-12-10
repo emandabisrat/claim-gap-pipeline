@@ -1,0 +1,18 @@
+Products hand-labelled: 24
+Claude vs human agreement: 18/24 = 75%
+Threshold rule vs human agreement: 15/24 = 62%
+
+Claude vs human (rows = human, columns = Claude):
+ai_label      CONSISTENT  INCONSISTENT  UNCLEAR
+human_label                                    
+CONSISTENT            15             0        1
+INCONSISTENT           2             2        3
+UNCLEAR                0             0        1
+
+Disagreements with Claude:
+  Salmiak Pastillen: human=INCONSISTENT, Claude=CONSISTENT (Sweetened only with polyols (maltitol syrup, isomalt), which are not sugars.)
+  Orange Squash -No Added Sugar: human=INCONSISTENT, Claude=UNCLEAR (Ingredients describe a cream-cheese dip (lists Zucker), not an orange squash: the product record looks mismatched.)
+  Ginger Beer No Added Sugar 2 Litres: human=INCONSISTENT, Claude=CONSISTENT (Sweetened with aspartame and acesulfame K; measured sugars are 0 g.)
+  Mixed fruit: human=INCONSISTENT, Claude=UNCLEAR (Arabic ingredients mention grape and mixed fruit juice concentrates, often used as sweeteners, but there is no sugar value to confirm.)
+  Früchte Hafer-Müsli: human=CONSISTENT, Claude=UNCLEAR (Sweetness comes from dried fruit; maltodextrin appears only as a lemon-powder carrier.)
+  Kokosmilch fettreduziert: human=INCONSISTENT, Claude=UNCLEAR (12 g fat fails a 'low fat' limit, but the product says 'reduced fat', which is a different claim.)

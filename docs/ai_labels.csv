@@ -1,0 +1,25 @@
+code,claim_type,threshold,rule_flag,ai_label,ai_reason
+4305615843858,no_added_sugar,5,CONSISTENT,CONSISTENT,No added-sugar ingredient; sugar is naturally from oats.
+4009077555518,no_added_sugar,5,CONSISTENT,CONSISTENT,"Sweetened only with polyols (maltitol syrup, isomalt), which are not sugars."
+3662051009646,no_added_sugar,5,CONSISTENT,CONSISTENT,"Only citrus peel, herbs and ginger."
+29066872,no_added_sugar,5,CONSISTENT,UNCLEAR,"Ingredients describe a cream-cheese dip (lists Zucker), not an orange squash: the product record looks mismatched."
+5000169966129,no_added_sugar,5,CONSISTENT,CONSISTENT,Sweetened with aspartame and acesulfame K; measured sugars are 0 g.
+5391507731500,no_added_sugar,5,INCONSISTENT,CONSISTENT,"Only beetroot and apple; sugars are naturally occurring, no added sweetener."
+7610036002676,no_added_sugar,5,CONSISTENT,CONSISTENT,Sweetened with isomalt and steviol glycosides; no sugar listed.
+3362530006073,no_added_sugar,5,UNCLEAR,INCONSISTENT,"Lists apple juice concentrate, a food used for sweetening, so 'no added sugar' is doubtful; no sugar value to confirm."
+5411188140726,no_added_sugar,5,CONSISTENT,CONSISTENT,No sweetening ingredients.
+8425402309827,no_added_sugar,5,INCONSISTENT,INCONSISTENT,"Lists date juice concentrate (Dattelsaftkonzentrat), a sweetening ingredient; 14 g sugars per 100 g."
+3608580875451,no_added_sugar,5,INCONSISTENT,UNCLEAR,Apple and rhubarb purée; the acerola juice concentrate may be for vitamin C rather than sweetening.
+6281007057783,no_added_sugar,5,UNCLEAR,UNCLEAR,"Arabic ingredients mention grape and mixed fruit juice concentrates, often used as sweeteners, but there is no sugar value to confirm."
+9336243004590,no_added_sugar,5,CONSISTENT,CONSISTENT,Sweetened with erythritol and stevia; sugars come from milk lactose.
+5600954500417,no_added_sugar,5,INCONSISTENT,CONSISTENT,"Rice, oil, inulin and salt only; sugars arise from processing the rice."
+4000540011333,no_added_sugar,5,INCONSISTENT,UNCLEAR,Sweetness comes from dried fruit; maltodextrin appears only as a lemon-powder carrier.
+5056784909140,no_added_sugar,5,CONSISTENT,CONSISTENT,Sweetened with erythritol and sucralose; no sugar.
+3449860414683,high_protein,20,CONSISTENT,CONSISTENT,"Protein is 76% of energy, well above the 20% threshold."
+4023900540946,low_fat,3,INCONSISTENT,UNCLEAR,"12 g fat fails a 'low fat' limit, but the product says 'reduced fat', which is a different claim."
+5056185738875,low_sugar,5,CONSISTENT,CONSISTENT,4.5 g is under the 5 g low-sugar limit.
+8013399145322,low_sugar,5,CONSISTENT,CONSISTENT,Recorded sugars are 0 g (unusual for a soft candy; possible data-entry issue).
+7790580138868,low_salt,0.3,CONSISTENT,CONSISTENT,0.03 g salt is far under the 0.3 g limit.
+3302746459027,low_fat,3,CONSISTENT,CONSISTENT,0.5 g fat is under the 3 g limit.
+20074760,high_protein,20,CONSISTENT,CONSISTENT,Protein is 36% of energy.
+0056800664812,low_fat,3,CONSISTENT,CONSISTENT,0 g fat.
