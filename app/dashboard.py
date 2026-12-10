@@ -4,7 +4,6 @@ from html import escape
 st.set_page_config(page_title="Label Check", layout="wide")
 GREEN, ORANGE, RED = "#1B7F3B", "#F28C28", "#D8452B"
 GAP = "read_parquet('data/gold/fact_claim_gap/*.parquet')"
-BR = "read_parquet('data/gold/brand_gap/*.parquet')"
 DIM = "read_parquet('data/silver/dim_product/*.parquet')"
 NUT = "read_parquet('data/silver/fact_nutrition/*.parquet')"
 CL = "read_parquet('data/silver/bridge_claim/*.parquet')"
@@ -115,8 +114,15 @@ mark { background: #FFD9A0; color: #8A3B00; padding: 0 3px; border-radius: 4px; 
 </style>
 """, unsafe_allow_html=True)
 
+@st.cache_data(show_spinner=False)
 def q(sql, params=()):
     return duckdb.connect().execute(sql, list(params)).fetchdf()
+
+@st.cache_data(show_spinner=False)
+def pack_details(code):
+    n = q(f"select nutrient, value_100g from {NUT} where code = ?", [code])
+    d = q(f"select ingredients_text from {DIM} where code = ?", [code])
+    return n, d
 
 def pretty_country(tag):
     t = str(tag).split(":", 1)[-1]
@@ -151,6 +157,15 @@ st.markdown('<div class="risks">'
 claims = q(f"select distinct claim_type from {GAP} order by 1")["claim_type"].tolist()
 order = [c for c in AISLE if c in claims]
 claim = st.radio("Pick an aisle (the claim on the pack)", order, format_func=lambda c: AISLE[c], horizontal=True)
+
+top = q(f"""select country, count(*) as n from (select unnest(countries_tags) as country from {GAP})
+            group by 1 having count(*) >= 200 order by n desc limit 40""")
+opts = {"All countries": None}
+for t in top["country"]:
+    opts[pretty_country(t)] = t
+country_label = st.sidebar.selectbox("Country where the pack is sold", list(opts), index=0,
+                                     help="Show only products sold in this country, for example the United States. A pack sold in several countries counts under each.")
+ct_tag = opts[country_label]
 min_n = st.sidebar.slider("Minimum products per brand or country", 10, 200, 30,
                           help="Hides brands and countries with too few products to compare fairly.")
 clean = st.sidebar.checkbox("Hide impossible values (over 100 per 100 g)", True,
@@ -162,15 +177,26 @@ st.sidebar.caption("Data: Open Food Facts (crowd-sourced, ODbL licence). Results
 extra = "and metric_value <= 100" if clean else ""
 pl_sql = "and brand in (" + ",".join("?" * len(PRIVATE_LABEL)) + ")" if private else ""
 pl_par = PRIVATE_LABEL if private else []
+ct_sql = "and list_contains(countries_tags, ?)" if ct_tag else ""
+ct_par = [ct_tag] if ct_tag else []
+flt = f"{pl_sql} {ct_sql}"          # private-label + country filters
+flt_par = pl_par + ct_par
 
 what, rule = INFO[claim]
 st.markdown(f'<div class="aisle"><b>{AISLE[claim]}.</b> {what} {rule}</div>', unsafe_allow_html=True)
 
 k = q(f"""select count(*) n, count(*) filter (where gap_flag is not null) wd,
-          count(*) filter (where gap_flag) fl from {GAP} where claim_type = ? {pl_sql}""", [claim] + pl_par).iloc[0]
+          count(*) filter (where gap_flag) fl from {GAP} where claim_type = ? {flt}""", [claim] + flt_par).iloc[0]
 if int(k["wd"]) == 0:
-    st.warning("No products match these filters. Untick the private-label box or pick another aisle.")
+    st.warning("No products match these filters. Pick another country or aisle, or untick the private-label box.")
     st.stop()
+if ct_tag or private:
+    scope = []
+    if ct_tag:
+        scope.append(f"sold in {country_label}")
+    if private:
+        scope.append("from retailer (private-label) brands")
+    st.info("Showing products " + " and ".join(scope) + ".")
 c1, c2, c3 = st.columns(3)
 c1.metric("Products with this claim", f"{int(k['n']):,}", help="Packs in the database that carry this claim.")
 c2.metric("Enough data to check", f"{int(k['wd']):,}", help="Packs that also list the nutrition value needed to test the claim.")
@@ -189,9 +215,9 @@ with t1:
     shelf = "".join(ICON[k2] for k2 in ["tomato", "banana", "lemon", "cheese", "apple", "basket", "carrot", "milk", "bread"])
     st.markdown(f'<div class="shelf">{shelf}</div>', unsafe_allow_html=True)
     cards = q(f"""select code, product_name, brand, round(metric_value, 1) as value_per_100g, threshold, severity
-                  from {GAP} where claim_type = ? and gap_flag {extra} {pl_sql}
-                  qualify row_number() over (partition by coalesce(brand, code) order by ratio desc) = 1
-                  order by ratio desc limit 12""", [claim] + pl_par)
+                  from {GAP} where claim_type = ? and gap_flag {extra} {flt}
+                  qualify row_number() over (partition by coalesce(brand, code) order by ratio desc, code) = 1
+                  order by ratio desc, code limit 12""", [claim] + flt_par)
     def card(r):
         name = escape(str(r["product_name"] or "Unnamed product"))
         brand = escape(str(r["brand"] or "Unknown brand"))
@@ -200,6 +226,8 @@ with t1:
                 f'<div class="brand">{brand}</div><div class="name">{name}</div>'
                 f'<div class="tag"><span class="val">{r["value_per_100g"]:g} {UNIT[claim]}</span><span class="lim">{lim}</span></div></div>')
     rows = cards.to_dict("records")
+    if not rows:
+        st.info("No flagged packs match these filters.")
     for i in range(0, len(rows), 3):
         for col, r in zip(st.columns(3), rows[i:i + 3]):
             col.markdown(card(r), unsafe_allow_html=True)
@@ -208,17 +236,16 @@ with t1:
     st.caption("Pick a flagged pack to see its claim next to its real nutrition label and ingredient list.")
     full = q(f"""select code, product_name, brand, round(metric_value, 1) as value_per_100g, threshold,
                  round(ratio, 2) as ratio, severity from {GAP}
-                 where claim_type = ? and gap_flag {extra} {pl_sql} order by ratio desc limit 200""", [claim] + pl_par)
+                 where claim_type = ? and gap_flag {extra} {flt} order by ratio desc, code limit 200""", [claim] + flt_par)
     if not full.empty:
-        labels = [f"{(r['brand'] or 'Unknown brand').title()}: {r['product_name'] or 'Unnamed product'}" for _, r in full.iterrows()]
-        pick = st.selectbox("Choose a pack", range(len(full)), format_func=lambda i: labels[i])
-        p = full.iloc[pick]
-        @st.cache_data(show_spinner=False)
-        def pack_details(code):
-            n = q(f"select nutrient, value_100g from {NUT} where code = ?", [code])
-            d = q(f"select ingredients_text from {DIM} where code = ?", [code])
-            return n, d
-        nut, dd = pack_details(p["code"])
+        label_of = {r["code"]: f"{(r['brand'] or 'Unknown brand').title()}: {r['product_name'] or 'Unnamed product'}  ({r['code']})"
+                    for _, r in full.iterrows()}
+        codes = list(full["code"])
+        pick_code = st.selectbox("Choose a pack", codes, format_func=lambda c: label_of[c],
+                                 key=f"pack_{claim}_{private}_{clean}_{ct_tag}")
+        p = full[full["code"] == pick_code].iloc[0]
+        with st.spinner("Loading this pack's label..."):
+            nut, dd = pack_details(pick_code)
         vals = dict(zip(nut["nutrient"], nut["value_100g"]))
         left, right = st.columns([1, 1.3])
         left.markdown(f'<div class="front"><div class="tagline">FRONT OF PACK</div><div class="badge">{AISLE[claim].upper()}</div>'
@@ -251,12 +278,15 @@ with t1:
 # ---------- brands ----------
 with t2:
     st.subheader("Which brands have the most flagged packs?")
-    st.caption("Share of a brand's packs, with this claim and enough data, that are flagged. Hover for counts, or click a bar to see that brand's worst packs.")
-    df = q(f"""select brand, n_products, n_flagged, pct_flagged from {BR}
-               where claim_type = ? and n_products >= ? {pl_sql} order by pct_flagged desc, n_products desc limit 15""",
-           [claim, min_n] + pl_par)
+    st.caption("Share of a brand's packs, with this claim and enough data, that are flagged. Responds to the country and private-label filters. "
+               "Hover for counts, or click a bar to see that brand's worst packs.")
+    df = q(f"""select brand, count(*) as n_products, count(*) filter (where gap_flag) as n_flagged,
+               round(100.0*count(*) filter (where gap_flag)/count(*), 1) as pct_flagged
+               from {GAP} where claim_type = ? and gap_flag is not null and brand is not null {flt}
+               group by brand having count(*) >= ?
+               order by pct_flagged desc, n_products desc, brand limit 15""", [claim] + flt_par + [min_n])
     if df.empty:
-        st.info("No brands meet the minimum product count. Lower the slider in the sidebar.")
+        st.info("No brands meet the minimum product count with these filters. Lower the slider in the sidebar.")
     else:
         df["Brand"] = df["brand"].str.title()
         fig = px.bar(df.sort_values("pct_flagged"), x="pct_flagged", y="Brand", orientation="h",
@@ -269,20 +299,21 @@ with t2:
             b = pts[0]["customdata"][0]
             st.markdown(f"**Worst packs from {b.title()}**")
             st.dataframe(q(f"""select product_name as product, round(metric_value, 1) as value_per_100g, threshold as limit_per_100g, severity
-                               from {GAP} where claim_type = ? and brand = ? and gap_flag {extra} order by ratio desc limit 10""",
-                           [claim, b]), use_container_width=True, hide_index=True)
+                               from {GAP} where claim_type = ? and brand = ? and gap_flag {extra} {ct_sql}
+                               order by ratio desc, code limit 10""", [claim, b] + ct_par), use_container_width=True, hide_index=True)
         else:
             st.caption("Tip: click a bar to drill down.")
 
 # ---------- countries ----------
 with t3:
     st.subheader("Do some countries have more flagged packs?")
-    st.caption("Share of flagged packs by country where the pack is sold. Hover for counts, or click a bar to see that country's worst packs.")
+    st.caption("Share of flagged packs by country where the pack is sold. This tab always compares all countries, so the country filter does not apply here. "
+               "Hover for counts, or click a bar to see that country's worst packs.")
     df = q(f"""select country, count(*) as n, count(*) filter (where gap_flag) as flagged,
                round(100.0*count(*) filter (where gap_flag)/count(*), 1) as pct_flagged
                from (select unnest(countries_tags) as country, gap_flag from {GAP}
                      where claim_type = ? and gap_flag is not null {pl_sql})
-               group by 1 having count(*) >= ? order by pct_flagged desc limit 15""", [claim] + pl_par + [min_n * 5])
+               group by 1 having count(*) >= ? order by pct_flagged desc, n desc, country limit 15""", [claim] + pl_par + [min_n * 5])
     if df.empty:
         st.info("No countries meet the minimum product count. Lower the slider in the sidebar.")
     else:
@@ -298,14 +329,14 @@ with t3:
             st.markdown(f"**Worst packs sold in {pretty_country(ctag)}**")
             st.dataframe(q(f"""select product_name as product, brand, round(metric_value, 1) as value_per_100g, threshold as limit_per_100g, severity
                                from {GAP} where claim_type = ? and list_contains(countries_tags, ?) and gap_flag {extra}
-                               order by ratio desc limit 10""", [claim, ctag]), use_container_width=True, hide_index=True)
+                               order by ratio desc, code limit 10""", [claim, ctag]), use_container_width=True, hide_index=True)
         else:
             st.caption("Tip: click a bar to drill down.")
 
 # ---------- main finding ----------
 with t4:
     st.subheader("Two ways to test 'no added sugar'")
-    st.caption("This is the main finding. The same products, checked two different ways.")
+    st.caption("This is the main finding. The same products, checked two different ways, across all countries.")
     @st.cache_data
     def two_methods():
         thr = q(f"""select 100.0*count(*) filter (where gap_flag)/count(*) filter (where gap_flag is not null) p
